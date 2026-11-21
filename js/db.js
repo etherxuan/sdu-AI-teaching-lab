@@ -3,7 +3,7 @@
   'use strict';
 
   const DB_NAME = 'ai-eye-lab';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let dbPromise = null;
 
   function open() {
@@ -22,6 +22,9 @@
         if (!db.objectStoreNames.contains('images')) {
           const store = db.createObjectStore('images', { keyPath: 'id', autoIncrement: true });
           store.createIndex('classId', 'classId', { unique: false });
+        } else if (req.oldVersion < 2) {
+          // 特征算法升级（32×32 像素 → 小图＋颜色分布），旧特征无法再训练，清掉一次
+          req.transaction.objectStore('images').clear();
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -104,6 +107,7 @@
       name: record.name || '',
       thumb: record.thumb,
       features: record.features,
+      kind: record.kind || '',
       createdAt: Date.now()
     }));
     await done(tx);

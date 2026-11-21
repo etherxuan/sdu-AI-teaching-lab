@@ -64,6 +64,7 @@
   async function init() {
     bindEvents();
     initWorker();
+    if (window.Embed) window.Embed.load().catch(() => { /* 离线时退回内置特征 */ });
     try {
       await reload();
     } catch (err) {
@@ -74,7 +75,7 @@
 
   function initWorker() {
     try {
-      state.worker = new Worker('js/worker.js?v=20261110n');
+      state.worker = new Worker('js/worker.js?v=20261121b');
       state.worker.onmessage = onWorkerMessage;
       state.worker.onerror = () => toast('后台训练线程出错了，请刷新页面重试。', true);
     } catch (err) {
@@ -404,7 +405,11 @@
       toast(`正在处理 ${i + 1}/${files.length} 张照片…`);
       try {
         const result = await Features.extract(file, { thumb: true });
-        await DB.addImage({ classId, features: result.features, thumb: result.thumb, name: file.name || '' });
+        if (result.kind !== 'mobilenet-v2-1280' && !state.warnedFallback) {
+          state.warnedFallback = true;
+          toast('识别模型没能加载（可能没联网），已改用简易特征，识别会不太准。', true);
+        }
+        await DB.addImage({ classId, features: result.features, thumb: result.thumb, name: file.name || '', kind: result.kind });
         done++;
       } catch (err) {
         console.warn(err);
@@ -434,18 +439,39 @@
       return;
     }
 
+    // 只训练特征版本一致的照片（联网时用 MobileNet，离线时用内置特征，两者不能混）
+    const kindCount = {};
+    state.classes.forEach((c) => c.images.forEach((img) => {
+      const k = img.kind || '';
+      kindCount[k] = (kindCount[k] || 0) + 1;
+    }));
+    const useKind = Object.keys(kindCount).sort((a, b) => kindCount[b] - kindCount[a])[0];
+
     const samples = [];
     const labels = [];
     const classIds = [];
     const names = [];
+    const emptyClasses = [];
+    let skipped = 0;
     state.classes.forEach((c, index) => {
       classIds.push(c.id);
       names.push(c.name);
+      let kept = 0;
       c.images.forEach((img) => {
+        if ((img.kind || '') !== useKind) { skipped++; return; }
         samples.push(img.features);
         labels.push(index);
+        kept++;
       });
+      if (!kept) emptyClasses.push(c.name || ('类别' + (index + 1)));
     });
+    if (emptyClasses.length) {
+      toast(`${emptyClasses.join('、')} 里没有可用的照片，请删掉后重新放入。`, true);
+      return;
+    }
+    if (skipped) {
+      toast(`有 ${skipped} 张照片和这次的特征不一致，已跳过；建议删掉后重新放入。`, true);
+    }
 
     state.training = true;
     state.pendingMeta = { classIds, names };
@@ -461,8 +487,7 @@
       type: 'train',
       samples,
       labels,
-      classCount: state.classes.length,
-      gamma: 0.05
+      classCount: state.classes.length
     });
   }
 
