@@ -75,7 +75,7 @@
 
   function initWorker() {
     try {
-      state.worker = new Worker('js/worker.js?v=20261121b');
+      state.worker = new Worker('js/worker.js?v=20261121c');
       state.worker.onmessage = onWorkerMessage;
       state.worker.onerror = () => toast('后台训练线程出错了，请刷新页面重试。', true);
     } catch (err) {

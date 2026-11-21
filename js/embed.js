@@ -1,9 +1,11 @@
 /* 用浏览器里预训练好的 MobileNetV2 提取照片特征（1280 个数字）。
-   模型通过 CDN 加载；如果加载失败（例如离线），Features 会自动退回内置的简易特征。 */
+   模型文件放在 assets/model/ 里随站点一起发布，不需要访问外网；
+   万一加载失败（例如文件缺失），Features 会自动退回内置的简易特征。 */
 (function (global) {
   'use strict';
 
   const VERSION = 'mobilenet-v2-1280';
+  const MODEL_URL = 'assets/model/mobilenet_v2/model.json';
   let modelPromise = null;
   let failed = false;
 
@@ -11,10 +13,16 @@
     return !failed && typeof global.mobilenet !== 'undefined' && typeof global.tf !== 'undefined';
   }
 
+  // 优先用仓库里的模型文件（不依赖外网）；万一缺失再退回官方地址
+  function createModel() {
+    return global.mobilenet.load({ version: 2, alpha: 1.0, modelUrl: MODEL_URL, inputRange: [0, 1] })
+      .catch(() => global.mobilenet.load({ version: 2, alpha: 1.0 }));
+  }
+
   function load() {
     if (!available()) return Promise.reject(new Error('识别模型没有加载。'));
     if (!modelPromise) {
-      modelPromise = global.mobilenet.load({ version: 2, alpha: 1.0 }).catch((err) => {
+      modelPromise = createModel().catch((err) => {
         failed = true;
         modelPromise = null;
         throw err;
