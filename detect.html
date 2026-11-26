@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="为果盘画框，核对目标检测结果，比较遮挡前后的变化。">
+  <title>果盘目标检测 · AI 的眼睛</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/junior.css">
+</head>
+<body class="junior">
+<header class="lab-header">
+  <div class="lab-wrap lab-heading">
+    <div><p class="lab-kicker">AI 的眼睛 / 初中实践 · 单元 3</p><h1>果盘目标检测</h1></div>
+    <a class="lab-link" href="index.html">返回实验首页</a>
+  </div>
+</header>
+<main class="lab-wrap lab-main">
+  <nav class="lab-nav" aria-label="单元活动">
+    <a href="#annotate" data-page="annotate"><span>活动 1</span> 标注台</a>
+    <a href="#audit" data-page="audit"><span>活动 2</span> 检测核对器</a>
+    <a href="#pairs" data-page="pairs"><span>活动 3</span> 成对实验台</a>
+  </nav>
+  <section class="lab-card lab-source" aria-label="当前照片">
+    <div class="lab-tools">
+      <label for="sample">课堂样图</label>
+      <select id="sample">
+        <option value="base">P01 · 六果果盘</option>
+        <option value="orange-quarter">P02 · F02 约四分之一遮挡</option>
+        <option value="orange-half">P03 · F02 约一半遮挡</option>
+        <option value="apple-quarter">P04 · F05 约四分之一遮挡</option>
+        <option value="apple-half">P05 · F05 约一半遮挡</option>
+        <option value="local" disabled hidden>本地照片</option>
+      </select>
+      <button id="openPhoto" type="button">打开本地照片</button>
+      <input id="photoFile" type="file" accept="image/*" hidden>
+      <button id="savePhoto" type="button">保存当前照片</button>
+      <span class="lab-file" id="photoName"></span>
+    </div>
+    <p id="sourceHelp" class="lab-small">课堂样图为生成的果盘图，遮挡样图由同一原图模拟。本地照片在浏览器内处理。</p>
+  </section>
+  <div class="lab-layout">
+    <section class="lab-card lab-view" id="photoPanel" aria-labelledby="viewTitle">
+      <div class="lab-card-head">
+        <h2 id="viewTitle">照片与画框</h2>
+        <label class="lab-inline" id="showRefsWrap" hidden><input id="showRefs" type="checkbox" checked> 显示人工框</label>
+      </div>
+      <div id="stage" class="lab-stage" aria-label="照片画框区">
+        <img id="photo" alt="当前实验照片" draggable="false">
+        <div id="overlays" class="lab-overlays"></div>
+      </div>
+      <p id="viewHelp" class="lab-small"></p>
+      <div class="lab-tools" id="comparisonControls">
+        <button id="classify" type="button">整图分类</button>
+        <button id="previewDetect" type="button">预览目标检测</button>
+      </div>
+      <div id="comparison" class="lab-output" hidden aria-live="polite"></div>
+    </section>
+    <div class="lab-side">
+      <section class="lab-card" data-section="annotate" aria-labelledby="annotateTitle">
+        <h2 id="annotateTitle">为每个水果画框</h2>
+        <p class="lab-small">先选类别，再从水果一角拖到对角。贴紧可见轮廓，按同一顺序编号。</p>
+        <div class="lab-tools">
+          <label for="category">画框类别</label>
+          <select id="category"></select>
+          <button type="button" id="loadRefs">载入参考标注</button>
+        </div>
+        <p class="lab-small" id="labelCounts"></p>
+        <label class="lab-field" for="selectedBox">当前人工框</label>
+        <select id="selectedBox"></select>
+        <div id="boxEditor" hidden>
+          <div class="lab-fields">
+            <label>编号<input id="boxId" maxlength="16" autocomplete="off"></label>
+            <label>类别<select id="boxLabel"></select></label>
+          </div>
+          <label class="lab-field">标注备注<input id="boxNote" maxlength="120" placeholder="如：仅框可见部分"></label>
+          <label class="lab-inline"><input id="boxIgnore" type="checkbox"> 疑难框，不计分</label>
+          <div class="lab-tools">
+            <button id="editBox" type="button">保存框信息</button>
+            <button id="redraw" type="button" aria-pressed="false">重画选中框</button>
+            <button id="copyBox" type="button">复制框</button>
+            <button id="deleteBox" type="button">删除框</button>
+          </div>
+        </div>
+        <div class="lab-subsection">
+          <h3>重叠度助手</h3>
+          <p class="lab-small">选中一个人工框，请同伴拖出同一目标的第二个框。</p>
+          <div class="lab-tools">
+            <button id="compareBox" type="button" aria-pressed="false">画对照框</button>
+            <button id="clearComparison" type="button">清除对照框</button>
+            <output id="overlap" aria-live="polite"></output>
+          </div>
+        </div>
+        <div class="lab-subsection lab-tools">
+          <button id="exportRefs" class="lab-primary" type="button">导出标注</button>
+          <button data-import type="button">导入标注</button>
+          <button id="sixExercise" type="button">六框练习</button>
+        </div>
+        <p class="lab-small" id="exerciseNote" hidden>练习层与正式标注分别保存于本页。请复制一个框，再删除另一目标的原框。</p>
+      </section>
+      <section class="lab-card" data-section="audit pairs" hidden aria-labelledby="detectTitle">
+        <h2 id="detectTitle">运行与复核</h2>
+        <div class="lab-tools">
+          <button class="lab-primary" id="runDetect" type="button">运行检测</button>
+          <button data-import type="button">导入标注</button>
+          <button id="useRefs" type="button">载入参考标注</button>
+        </div>
+        <label class="lab-field">核对范围<select id="scope"><option value="fruit">苹果与橙子</option><option value="all">模型支持的全部类别</option></select></label>
+        <label class="lab-slider" for="threshold"><span>置信度阈值 <output id="thresholdValue">0.50</output></span>
+          <input id="threshold" type="range" min="0.10" max="0.95" value="0.50" step="0.05"></label>
+        <div class="lab-tools lab-values">
+          <button type="button" data-threshold="0.3">0.30</button><button type="button" data-threshold="0.5">0.50</button><button type="button" data-threshold="0.7">0.70</button>
+        </div>
+        <label class="lab-inline"><input id="showCandidates" type="checkbox"> 候选框透视</label>
+        <p id="detectStatus" class="lab-small" aria-live="polite">配对采用同类优先、一对一，交并比至少为 0.50。</p>
+        <div id="auditSummary" class="lab-metrics" aria-live="polite"></div>
+        <div data-section="audit" hidden>
+          <label class="lab-field">拍摄条件<input id="auditCondition" maxlength="120" placeholder="如：正上方、无遮挡"></label>
+        </div>
+        <div class="lab-tools">
+          <button id="recordAudit" data-section="audit" type="button" hidden>记录当前结果</button>
+          <button id="exportEvidence" type="button">导出检测证据</button>
+        </div>
+      </section>
+      <section class="lab-card" data-section="pairs" hidden aria-labelledby="pairTitle">
+        <h2 id="pairTitle">记录一张对照照片</h2>
+        <form id="pairForm">
+          <div class="lab-fields">
+            <label>照片组号<input id="groupId" maxlength="24" placeholder="如 G01" required></label>
+            <label>跟踪目标编号<input id="targetId" maxlength="16" placeholder="如 F02" required></label>
+          </div>
+          <label class="lab-field">拍摄条件<select id="condition"><option value="base">无遮挡基准</option><option value="quarter">约四分之一遮挡</option><option value="half">约一半遮挡</option><option value="extra">自定遮挡</option></select></label>
+          <label class="lab-field">遮挡位置或异常说明<input id="pairNote" maxlength="120" placeholder="如：从 F02 上方遮挡，果实未移动"></label>
+          <label class="lab-inline"><input id="invisible" type="checkbox"> 跟踪目标完全不可见</label>
+          <div class="lab-tools"><button id="recordPair" class="lab-primary" type="submit">保存这一条</button></div>
+        </form>
+      </section>
+      <p id="notice" class="lab-status" role="status" hidden></p>
+    </div>
+  </div>
+  <section class="lab-card lab-table-card" id="evidence" data-section="audit pairs" hidden>
+    <div class="lab-card-head"><h2>逐框证据</h2><span id="candidateCount" class="lab-small"></span></div>
+    <div id="evidenceTable" class="lab-table-scroll"><p class="lab-small">运行检测后，点击编号可在照片中定位。</p></div>
+  </section>
+  <section class="lab-card lab-table-card" data-section="audit" hidden>
+    <div class="lab-card-head"><h2>阈值观察记录</h2><button id="auditCSV" type="button">导出核对 CSV</button></div>
+    <div id="auditLog" class="lab-table-scroll"></div>
+  </section>
+  <section class="lab-card lab-table-card" data-section="pairs" hidden>
+    <div class="lab-card-head"><h2>按组比较</h2><button id="pairCSV" type="button">导出对照 CSV</button></div>
+    <div id="pairLog" class="lab-table-scroll"></div>
+    <div id="pairSummary" class="lab-table-scroll"></div>
+  </section>
+  <input id="annotationFile" type="file" accept=".json,application/json" hidden>
+  <footer class="lab-footer">图片、标注和表格只在当前页面处理。离开前请导出成果。</footer>
+</main>
+<script src="vendor/tf.min.js"></script>
+<script src="vendor/mobilenet.min.js"></script>
+<script type="module" src="js/junior.mjs"></script>
+</body>
+</html>

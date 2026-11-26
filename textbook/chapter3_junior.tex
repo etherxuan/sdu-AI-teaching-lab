@@ -1,0 +1,518 @@
+% 在总书正文中用 \input{textbook/chapter3_junior} 引入本章。
+% 若本文件在总书根目录命名为 chapter3.tex，则使用 \input{chapter3}。
+% 主文件导言区需加载 amsmath 和 tabularx。恢复配图时还需加载 graphicx。
+\newcommand{\juniorChapterTopRule}{\noalign{\hrule height .8pt\vskip 2pt}}
+\newcommand{\juniorChapterMidRule}{\noalign{\vskip 2pt\hrule height .4pt\vskip 2pt}}
+\newcommand{\juniorChapterBottomRule}{\noalign{\vskip 2pt\hrule height .8pt}}
+\newcommand{\juniorChapterUI}[1]{\textbf{「#1」}}
+\newcommand{\juniorChapterURL}[1]{\ifdefined\url\url{#1}\else\texttt{#1}\fi}
+\newcommand{\juniorChapterBlankRow}{\rule{0pt}{2.35em}}
+% 本章暂时停用图片加载，保留图题和标签以便正文引用。
+% \newcommand{\juniorChapterImage}[2][]{%
+%   \IfFileExists{textbook/figures/#2}%
+%     {\includegraphics[#1]{textbook/figures/#2}}%
+%     {\includegraphics[#1]{figures/#2}}}
+\newcommand{\juniorChapterShot}[3]{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}
+    \centering
+%     \juniorChapterImage[width=\linewidth,height=0.42\textheight,keepaspectratio]{#1}
+    \expandafter\def\csname @captype\endcsname{figure}%
+    \caption{#2}\label{#3}
+  \end{minipage}\par\smallskip}
+\newcommand{\juniorChapterPairShot}[4]{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}
+    \centering
+%     \begin{minipage}[t]{0.57\linewidth}
+%       \vspace{0pt}\juniorChapterImage[width=\linewidth]{#1}
+%     \end{minipage}\hfill
+%     \begin{minipage}[t]{0.40\linewidth}
+%       \vspace{0pt}\juniorChapterImage[width=\linewidth]{#2}
+%     \end{minipage}
+    \expandafter\def\csname @captype\endcsname{figure}%
+    \caption{#3}\label{#4}
+  \end{minipage}\par\smallskip}
+\chapter{人工智能怎样识别图像中的物体}
+
+一盘水果里有三个苹果和三个橙子。屏幕上也出现了六个框，我们能据此断定模型找齐了六个水果吗？
+请依次指认每个框里的水果。如果一个水果被框了两次，另一个没有框，总数仍然是六。
+为了找出这类错误，本单元要给每个水果编号，再把模型画的框和人工标注逐一配对。
+
+本单元共三课时，每课时 40 分钟。
+第一课时商定画框规则，为果盘建立人工参照。
+第二课时核对模型的框和类别，比较不同置信度阈值下的结果。
+第三课时从可疑结果中提出一个关于遮挡的猜想，拍摄成对照片，用重复观察检验它。
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\juniorChapterTopRule
+课堂任务 & 本课留下的证据 & 下节课怎样使用 \\
+\juniorChapterMidRule
+给水果画框 & 同一张原图、共识标注、疑难框说明 & 用这些材料核对模型输出 \\
+核对检测结果 & 阈值记录表、错例编号、检测证据 & 选择值得追查的目标，写出预测 \\
+比较遮挡前后 & 成对原图、人工标注、对照记录表 & 用结果回应预测，整理可复测的错例 \\
+\juniorChapterBottomRule
+\end{tabularx}
+\end{center}
+
+在 Chrome 或 Edge 的地址栏输入配套平台的网址。
+\begin{center}
+  \juniorChapterURL{https://etherxuan.github.io/sdu-AI-teaching-lab/}
+\end{center}
+在首页找到\juniorChapterUI{初中实践 · 果盘目标检测}，按课时进入标注台、检测核对器或成对实验台。
+平台在浏览器内处理图片。每课结束前请导出记录，并保留原图、标注和检测证据。
+课堂样图 P01 是生成的果盘图，P02--P05 从 P01 模拟遮挡，供全班练习同一套操作。
+做实拍实验时，可用\juniorChapterUI{打开本地照片}换成本组照片。
+
+\paragraph{三课共用的证据文件夹}
+\begin{itemize}
+  \item 在本组文件夹中保存原图，后续保留相同的文件内容。需要裁剪或压缩时，把新图另存并重新制作标注。
+  \item 人工标注用 JSON 保存，包含照片标识、框的坐标、类别和备注。把标注交给同伴时，也交给对方与之对应的原图。
+  \item 对照记录和阈值记录用 CSV 保存。实验过程中先在当前页面切换活动，下课前再导出，便于换电脑或继续整理。
+  \item 每份结论都保留一个可以指回图片的编号，例如“P01 的 F02”或“G01 的半遮挡图”。
+\end{itemize}
+
+\section{活动1 给果盘中的每个水果标出位置和类别}
+
+\subsection{教学大纲}
+
+\paragraph{课时安排} 1 课时（40 分钟），操作与记录 35 分钟，反思与讨论 5 分钟。
+
+\paragraph{活动目标}
+\begin{itemize}
+  \item 从同一张照片的两份输出中，区分整图分类与目标检测能回答的问题。
+  \item 给每个可明确辨认的水果画一个边界框，填写类别和编号，导出可交给同伴复核的标注。
+  \item 用交并比比较同一目标的两个人工框，商定框住可见部分及处理疑难区域的规则。
+\end{itemize}
+
+\paragraph{对应知识点}
+整图分类为整张图给出类别和分数。目标检测还要回答每个目标在哪里，通常用矩形\textbf{边界框}表示位置。
+同一类可以有多个目标。例如，三个苹果有相同的类别标签“苹果”，却需要三个不同的目标编号。
+编号帮助同伴指向同一个水果，也用来把人工标注与后续的检测证据连起来。
+
+\textbf{交并比}（IoU）可以描述两个框贴合的程度。计算公式为
+\[
+  \mathrm{IoU}=\frac{\text{两个框重叠部分的面积}}{\text{两个框合在一起覆盖的面积}}.
+\]
+两个框完全重合时，交并比为 1。两个框分开时，交并比为 0。
+例如，两个框各覆盖 12 个小方格，重叠 8 格，合起来覆盖 $12+12-8=16$ 格，交并比是 $8/16=0.50$。
+本单元把 0.50 作为复核时的位置门槛。讨论前请先确认两个框画的是同一个水果。
+
+\subsection{活动设计与实施}
+
+\paragraph{平台与材料}
+使用配套平台的\juniorChapterUI{标注台}、果盘照片、表\ref{tab:junior-annotation}和记录工具。
+可选用透明描图纸，先盖在打印的照片上试画，再把共识框录到平台。
+两人一组，一人操作，一人观察并记录。画完第一轮后交换角色。
+
+\paragraph{画框口径小练习}
+在开始上机前，用手指分别指一指果柄尖端、果实边缘和果实下方的投影。
+本班若约定把可见果柄算进框，就在所有照片里沿用该约定。光照形成的影子属于背景。
+请在记录表里写下这一约定，让另一组能凭文字重画一次。
+
+\paragraph{课前准备}
+优先选两个类别容易区分、每个果实都能看清的果盘。用手机从正上方或斜上方拍照，保证整盘入镜。
+记录原图的文件名和照片编号。后续要导入同一份标注时，两位同学使用同一份原图文件。
+没有自带图片时，全班选\juniorChapterUI{P01 · 六果果盘}。把实拍原图与课堂样图分开编号。
+
+\subsubsection{步骤一　先数一数，再比较两份输出（8 分钟）}
+
+\begin{enumerate}
+  \item 进入\juniorChapterUI{标注台}。在顶部的\juniorChapterUI{课堂样图}选择 P01，或用\juniorChapterUI{打开本地照片}找到本组原图。
+    确认两个人看的是同一张图，并把照片编号写在记录表上。
+  \item 各自独立数出苹果和橙子的数量，再交换答案。
+    如果数得不同，请分别指给同伴看，找出分歧发生在哪个位置。
+    暂时看不清类别的目标先记为疑难位置，留下理由。
+  \item 点击图像下方的\juniorChapterUI{整图分类}，等待结果出现。
+    记录第一项英文类别名称和概率。遇到不熟悉的词，把它抄下来，结合图片和同伴一起猜测含义。
+    试着仅凭这行输出指出“左下角的那个水果”。你还缺少哪一条信息？
+  \item 点击\juniorChapterUI{预览目标检测}。页面会在苹果和橙子的检测结果上叠加框，显示类别与置信度。
+    任选一个模型框，指出它框住的水果并读出分数。
+    记录模型输出了几个框，和你刚才数的水果数比较。把需要复核的地方圈在草图上。
+  \item 比较图\ref{fig:junior-classify}中的两份输出。
+    完成记录后点击\juniorChapterUI{返回人工画框}。接下来先看原图和同伴的观察，独立建立人工参照。
+\end{enumerate}
+
+\juniorChapterShot{01-comparison.png}{标注台里的整图分类和目标检测预览。分类结果在图下，检测结果带有位置框和分数。}{fig:junior-classify}
+
+\subsubsection{步骤二　建立可复核的人工参照（15 分钟）}
+
+\begin{enumerate}
+  \item 商定给同一个水果只画一个矩形框。框沿着最左、最右、最高和最低的可见边界画，把四个极端位置都包含进去。
+    水果被别的物体挡住时，只框仍可看见的部分。相邻水果的矩形可以有重叠，每个框仍须有明确的对象。
+  \item 选好\juniorChapterUI{画框类别}。把鼠标放在目标可见范围的左上角，按住并拖到右下角，再松开。
+    使用触屏时，用一根手指在图上拖出矩形。画框后，右侧\juniorChapterUI{当前人工框}会选中新框。
+  \item 按从上到下、同一行从左到右的顺序给 P01 编号 F01 至 F06。
+    画错类别时，在右侧改类别，再点\juniorChapterUI{保存框信息}。
+    边界需要重画时，先选编号，再点\juniorChapterUI{重画选中框}，在照片上重新拖一次。
+  \item 选一个边界有争议的目标，由第一位同学保留原框，第二位同学点击\juniorChapterUI{画对照框}再拖一个框。
+    读取\juniorChapterUI{重叠度助手}显示的交并比，观察是哪条边造成两框差异，如图\ref{fig:junior-annotate}。
+    也可以先在描图纸上独立画，再把两个结果录到网页上。
+  \item 当交并比达到 0.50 且两人确认指向同一水果时，选定一个贴合口径的框作为参照。
+    低于 0.50 时，先各自指出所依据的边界，再商定是否重画。
+    对仍无法明确辨认的区域，填写\juniorChapterUI{标注备注}，勾选\juniorChapterUI{疑难框，不计分}，再保存框信息。
+  \item 依次检查照片上的每个水果是否有唯一编号，右侧分类计数是否与本组认定的数量一致。
+    点击\juniorChapterUI{导出标注}，保存 JSON 文件。将它和原图放在同一文件夹，并在记录表中写下文件名。
+    导出之后也可用\juniorChapterUI{保存当前照片}保存课堂样图原文件。
+\end{enumerate}
+
+\juniorChapterShot{02-annotation.png}{对同一个目标绘制人工框和对照框，并在右侧读取交并比。}{fig:junior-annotate}
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{人工标注与共识记录}\label{tab:junior-annotation}
+  \begin{tabularx}{\linewidth}{@{}p{0.13\linewidth}p{0.18\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \juniorChapterTopRule
+    照片编号 & 目标编号及类别 & 可见部分怎样画框 & 交并比、争议与处理 \\
+    \juniorChapterMidRule
+    P01 & F02，橙子 & 沿外轮廓的四个极端位置画框 & 填写两框交并比和最终采用的范围 \\
+    \juniorChapterBlankRow & & & \\
+    \juniorChapterBlankRow & & & \\
+    \juniorChapterBottomRule
+  \end{tabularx}
+\end{table}
+
+\subsubsection{步骤三　检验“数量相等”的说法（12 分钟）}
+
+\begin{enumerate}
+  \item 打开课堂样图 P01，点击\juniorChapterUI{六框练习}。平台会载入只用于练习的六个人工框。
+    先检查开始时每个水果是否各有一个框。实拍图的共识文件请在切换前导出。
+  \item 选 F01 并点击\juniorChapterUI{复制框}，再选择另一只水果的原框并点击\juniorChapterUI{删除框}。
+    可以删掉同为苹果的 F03，使每类框数也保持原样。
+    记录你所用的两个编号，暂时把错处留给另一组发现。
+  \item 让另一组先只看框数，并写下他们对“是否找齐”的判断。
+    再让他们从照片左上方开始逐个指出水果，并报出相应的框编号。
+    如果两个框都指向同一个水果，只能把其中一个用于配对。请在图\ref{fig:junior-six}中练一次。
+  \item 记录另一组找到的重复编号、遗漏编号和框数。
+    回到\juniorChapterUI{退出六框练习}，检查正式共识标注仍可查看。第二课时要用步骤二保存的共识标注核对模型。
+\end{enumerate}
+
+\noindent\textbf{小组交换时的记法}\quad
+给每个水果留一个格子，把指向它的框号全部写进去。空格表示这一目标没有对应框，格内出现两个编号时，要核实是否存在重复。
+把无法对应水果的框号单独写在表旁，补一句你用什么判断它画在背景上。
+
+\juniorChapterShot{03-six-boxes.png}{六框练习的一次结果。人工框总数和类别分布都保持相同，仍需逐个配对。}{fig:junior-six}
+
+\paragraph{本课成果}
+提交原图、与原图对应的共识标注，以及一条疑难框或画框分歧的处理记录。
+在六框练习的结论里同时写出框数和具体的重复、遗漏目标。
+
+\begin{samepage}
+\subsection{反思与讨论}
+\begin{enumerate}
+  \item 与同伴交换作答。“盘里有六个水果”和“图上有六个带类别的框”各提供了哪些信息？怎样用编号指出漏掉的是谁？
+  \item 两个框的交并比为 0.48，同伴都认为它们指向同一个果实。按课堂规则怎样处理？请说出你会先检查的两条边。
+  \item 一张照片的整图分类给出“苹果”。如果要把这份输出用于清点盘里苹果的数量，还需要什么信息？
+\end{enumerate}
+\end{samepage}
+
+\section{活动2 核对检测框，找出漏检与误检}
+
+\subsection{教学大纲}
+
+\paragraph{课时安排} 1 课时（40 分钟），操作与记录 35 分钟，反思与讨论 5 分钟。
+
+\paragraph{活动目标}
+\begin{itemize}
+  \item 按统一的交并比和类别规则，把模型框与活动 1 的共识标注配对。
+  \item 分别统计位置漏检、重复框、背景或位置误检与错分类，计算召回率和精确率。
+  \item 比较置信度阈值改变前后的检测证据，并选出一张值得继续研究的照片。
+\end{itemize}
+
+\paragraph{对应知识点}
+模型会为一个候选框给出类别和一个 0 到 1 之间的\textbf{置信度}，表示模型对该判断的打分。
+置信度需要与人工参照核对。即使置信度很高，框也可能偏离水果，或把橙子写成苹果。
+\textbf{置信度阈值}决定低于多少分的候选框会被筛掉。
+本课先固定核对所用的交并比门槛为 0.50，再单独调节置信度阈值。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{0.23\linewidth}>{\raggedright\arraybackslash}X@{}}
+  \juniorChapterTopRule
+  逐框判定 & 怎样认定 \\
+  \juniorChapterMidRule
+  正确 & 同一对人工框和模型框的交并比至少为 0.50，类别一致。每框最多配对一次。 \\
+  错分类 & 同类配对结束后，仍有一对空闲框的位置达标，类别不同。 \\
+  位置漏检 & 两轮配对后，该人工目标仍没有可配对的框。 \\
+  重复框 & 模型框仍未配对，且与已配对的某个人工框交并比至少为 0.50。 \\
+  背景或位置误检 & 模型框落在背景，或与人工目标的重叠不足，无法配对。 \\
+  \juniorChapterBottomRule
+\end{tabularx}
+\end{center}
+
+课堂将位置漏检和错分类分别记账。设 $N$ 为计分人工目标数，$M$ 为计分模型框数，$C$ 为正确框数。
+两项指标按下式计算。
+\[
+  \text{召回率}=\frac{C}{N}, \qquad \text{精确率}=\frac{C}{M}.
+\]
+分母为 0 时记“无定义”，表格显示横线。若人工框标为疑难，不计入 $N$。
+剩余模型框仅与不计分区达到位置门槛时，该框也不计入 $M$。
+错分类有对应位置，因此在下面两个计数关系中起到的作用不同。
+\begin{align*}
+  M &= N - \text{位置漏检数} + \text{重复框数} + \text{背景或位置误检数},\\
+  C &= N - \text{位置漏检数} - \text{错分类数}.
+\end{align*}
+
+一个水果附近常有几个相似的模型候选框。平台先保留同类别中打分更高的框，再抑制与它过度重叠的低分框。
+这种筛选叫\textbf{非极大值抑制}。本课用\juniorChapterUI{候选框透视}看同类别框的保留和抑制情况。
+如果两个实际水果挨得很近，也值得检查较低分的候选框是否被压掉。
+
+\paragraph{先练一次错分类的记账}
+假设照片里只有一只苹果和一只橙子，模型给出两个位置都达标的框，其中橙子被写成苹果。
+此时 $N=2$，$M=2$，$C=1$，位置漏检是 0，错分类是 1。
+召回率和精确率都为 $1/2$。请在纸上用箭头把两个模型框连到对应人工目标，再用另一种颜色圈出类别判断有误的那一对。
+
+\subsection{活动设计与实施}
+
+\paragraph{平台与材料}
+使用\juniorChapterUI{检测核对器}、活动 1 的原图与共识标注、电子表格和表\ref{tab:junior-audit}。
+平台使用预训练 SSDLite MobileNetV2 检测模型。第一次点击\juniorChapterUI{运行检测}时，需要等待模型文件加载。
+课堂的默认核对范围为\juniorChapterUI{苹果与橙子}。核对范围会应用于人工标注和模型输出，改动范围会改变统计口径。
+
+\subsubsection{步骤一　做一次配对（12 分钟）}
+
+\begin{enumerate}
+  \item 进入\juniorChapterUI{检测核对器}，打开活动 1 的同一张图。
+    点击\juniorChapterUI{导入标注}，选共识标注 JSON 文件。同一浏览器页面内切换活动时，可直接核对已带入的标注。
+    若平台提示照片不一致，重新打开原始图片文件。做课堂样图的备用练习时，也可点击\juniorChapterUI{载入参考标注}。
+  \item 核对右侧的范围为\juniorChapterUI{苹果与橙子}，点击数字按钮\juniorChapterUI{0.50}设置置信度阈值。
+    点击\juniorChapterUI{运行检测}。完成后勾选\juniorChapterUI{显示人工框}，让人工编号和模型框同时显示。
+  \item 在\juniorChapterUI{逐框证据}点击一条“正确”记录的人工编号和模型编号。
+    如图\ref{fig:junior-audit}，人工编号如 F02，模型编号如 D 开头的编号。
+    读出两框的位置、类别、置信度和交并比。确认这两个框确实指向同一水果。
+  \item 从任意一个人工目标出发，用手指沿表格检查它有无可配对的模型框。
+    遇到位置达标且类别不同的框时记错分类。一个水果周围有多个达标框时，先认定配对框，再检查其余框的归类。
+    记录一项需要同伴复核的判定和对应编号。
+  \item 如果模型框与人工框的交并比接近 0.50，先暂时隐藏人工框，单独查看模型画到哪里，再把两层叠起来看。
+    如果问题来自人工边界的分歧，两人重新商定，再到\juniorChapterUI{标注台}修正并导出新版本。
+    回到核对器时保留最初的证据，注明为什么更新参照。
+\end{enumerate}
+
+\juniorChapterShot{04-audit.png}{在检测核对器中使用同图标注复核模型框。右栏读取统计，下方逐框证据支持回到原图定位。}{fig:junior-audit}
+
+\noindent\textbf{读图示例}\quad
+图\ref{fig:junior-audit}使用 P01、课堂参考标注和 0.50 阈值。
+图中 4 个模型框都配对正确，但 F01、F03 缺少可配对的框。
+因此这一次精确率为 $4/4$，召回率为 $4/6$。换成本组照片后，用本组画面和编号重新核算。
+
+\subsubsection{步骤二　用电子表格汇总（13 分钟）}
+
+\begin{enumerate}
+  \item 先写本轮的照片编号、拍摄条件和置信度阈值。在平台上也可以填写\juniorChapterUI{拍摄条件}。
+    读出实际目标 $N$、模型框 $M$ 和正确框 $C$。
+    在表\ref{tab:junior-audit}中记录四类错误数量和一条有代表性的证据编号。
+  \item 在电子表格增加“召回率”和“精确率”两列。
+    例如，在平台导出的 CSV 中，第一条记录的 $N$、$M$、$C$ 分别位于 E2、F2、G2，可输入
+    \texttt{=IF(E2=0,"",G2/E2)} 和 \texttt{=IF(F2=0,"",G2/F2)}，将单元格格式设为百分比。
+    用两个计数关系复核统计，再与平台显示的结果比对。
+  \item 先用表中的模拟练习行验证一次。虽然 6 个实际水果和 6 个模型框的数量相等，
+    一次位置漏检和一次重复仍使正确框只有 5 个，召回率和精确率都约为 83\%。
+    将这一行留作计算示例，另用实测数据回答后面的问题。
+  \item 保持照片、标注和核对范围一致，依次点击\juniorChapterUI{0.30}、\juniorChapterUI{0.50}和\juniorChapterUI{0.70}。
+    每到一个阈值，等叠框与统计更新后点\juniorChapterUI{记录当前结果}，并读出位置漏检和误检是否变化。
+    同一张照片和阈值再次记录会更新原有的行。
+  \item 点击\juniorChapterUI{导出核对 CSV}，在电子表格打开。
+    按“照片”和“阈值”两列整理。在旁边加一列，写出阈值改变时哪一个模型框消失、哪一个目标失去了正确配对。
+    若三档结果一致，记录“一致”，并注明用的是哪张照片和哪份标注。
+\end{enumerate}
+
+\noindent\textbf{表格复核顺序}\quad
+先检查每行是否使用同一份共识标注，再核对计数关系，最后比较百分比。
+如果你算出的百分比与页面差约 0.1 个百分点，检查两边的小数位数。
+如果计数对不上，从\juniorChapterUI{逐框证据}按“正确、错分类、位置漏检、重复、误检”的顺序重新点一遍编号。
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{置信度阈值记录表}\label{tab:junior-audit}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xccccccc@{}}
+    \juniorChapterTopRule
+    照片／阈值 & 实际 & 模型框 & 正确 & 位置漏检 & 重复 & 误检 & 错分类 \\
+    \juniorChapterMidRule
+    模拟练习行 & 6 & 6 & 5 & 1 & 1 & 0 & 0 \\
+    \juniorChapterBlankRow 本组照片／0.30 & & & & & & & \\
+    \juniorChapterBlankRow 本组照片／0.50 & & & & & & & \\
+    \juniorChapterBlankRow 本组照片／0.70 & & & & & & & \\
+    \juniorChapterBottomRule
+  \end{tabularx}
+  \par\smallskip\raggedright\footnotesize
+  另记每行的拍摄条件、召回率、精确率与证据编号。表中“误检”指背景或位置误检。
+\end{table}
+
+\subsubsection{步骤三　选一张值得再测的照片（10 分钟）}
+
+\begin{enumerate}
+  \item 在电子表格筛选位置漏检数或重复框数大于 0 的行。
+    找到照片和证据编号，把问题区域在截图或草图上圈出来。
+    如果当前照片恰好没有这两类错误，可选择有错分类、较低置信度或两框距离很近的目标，也可试跑遮挡样图 P02 或 P03。
+  \item 回到\juniorChapterUI{检测核对器}，打开\juniorChapterUI{候选框透视}。
+    从一个保留下来的模型框编号出发，找到表中“被该编号抑制”的候选框。
+    依次点击两个编号，对照图\ref{fig:junior-candidates}观察两框重合在哪里、哪个框分数更高。
+    若高阈值下没有抑制记录，可选 0.30 查看，再回到原阈值核对结论。
+  \item 挑一个位置提出预测。比如，你可以预测 F02 橙子的上侧被遮住约一半时，在 0.50 阈值下更可能找不到位置达标的框。
+    写下你打算保持的条件和能支持预测的观测。保留一个即使结果不同也能如实填写的记录项。
+  \item 点击\juniorChapterUI{导出检测证据}保存当前阈值的候选框、人工框及核对结果。
+    把原图、标注、证据文件和 CSV 放在一起。截取能看见编号的画面，准备下一课复测。
+\end{enumerate}
+
+\juniorChapterShot{05-candidates.png}{候选框透视显示保留与抑制关系。点击证据表中的模型编号，可在图中定位候选框。}{fig:junior-candidates}
+
+\paragraph{本课成果}
+提交同图三档阈值的记录、一条含编号的检测证据，以及一个写明目标、遮挡程度和观察量的预测。
+按同一种核对口径计算指标，给出足以让同伴回到原图的编号。
+
+\begin{samepage}
+\subsection{反思与讨论}
+\begin{enumerate}
+  \item 两张照片的模型框数都与实际数相等。一张有一次位置漏检和一次重复，另一张只有一次错分类。怎样比较它们的检测质量？
+  \item 降低阈值后，模型找回一个橙子，又给盘沿增加了一个框。如果任务是让机器人挑出水果，你更关注哪个错误？说出理由。
+  \item 如果表里只剩下框数、召回率和精确率，你还能找出漏掉的是哪一个水果吗？哪一项判断必须回到图上检查？
+\end{enumerate}
+\end{samepage}
+
+\section{活动3 设计遮挡实验，检验果盘检测结果}
+
+\subsection{教学大纲}
+
+\paragraph{课时安排} 1 课时（40 分钟），操作与记录 35 分钟，反思与讨论 5 分钟。
+
+\paragraph{活动目标}
+\begin{itemize}
+  \item 从一项检测异常出发，提出具体、可以被结果支持或质疑的遮挡预测。
+  \item 对同一目标拍摄基准图和遮挡图，把机位、光照、摆位、检测工具与阈值固定下来。
+  \item 用至少两次成对观察说明预测得到怎样的支持，给出数据、例外与结论的适用范围。
+\end{itemize}
+
+\paragraph{对应知识点}
+\textbf{对照实验}用成对照片比较同一个目标。在每一对中只改变一个预先指定的条件。
+本课改变的是某一水果在图中被遮挡的程度，记录的是目标能否正确配对、整图位置漏检数及目标置信度的变化。
+重复观察可以让我们看到同一个做法在不同目标上是否产生相似结果。
+一张偶然失败的照片适合提示问题。要检验遮挡的作用，还需要保留几张拍摄条件有记录的基准图与遮挡图。
+
+记同组的无遮挡基准置信度为 $s_0$，遮挡图中同一目标的正确框置信度为 $s_1$。
+两张图都有同目标的正确配对时，才计算 $s_1-s_0$。
+例如，从 0.83 变为 0.62，差值为 $-0.21$，也就是下降 0.21。
+漏检、错分类和完全不可见分别记状态，置信度差留空。记录平均差时，同时报告能比较的次数。
+
+\paragraph{判读一次两组对照}
+例如，两组都研究约一半遮挡。在一个组里，同一目标的正确框从 0.83 变为 0.62。
+另一组的目标在遮挡图中发生位置漏检。记录应写出“发生位置漏检 1 次，共比较 2 组”，
+并注明“可算置信度差 1 次，变化为 $-0.21$”。若补做一组后结果与前两组不同，应连同照片编号一起保留。
+
+\subsection{活动设计与实施}
+
+\paragraph{平台与材料}
+使用同一组水果、固定支架或一摞书、遮挡片、记录表、\juniorChapterUI{标注台}和\juniorChapterUI{成对实验台}。
+遮挡片可以用不透明的中性纸卡。把纸卡举在相机与水果之间，避免推移水果或碰到相机。
+若课堂只能用平台样图，可用 P01 对照 P02、P03，再用 P01 对照 P04、P05。
+两组分别跟踪 F02 和 F05。将结果注明为“同一原图的模拟遮挡”，并把实际照片和模拟结果分开记录。
+
+\subsubsection{步骤一　定条件（8 分钟）}
+
+\begin{enumerate}
+  \item 从上节课的错例中选一个水果。把它的编号和位置写到表\ref{tab:junior-plan}里，并在原图的草图上标出预计受遮挡的一侧。
+    如有条件，另一组在看过你的草图后，说出他们认为会首先变化的观测量。
+  \item 写下预测，并给出判断条件。例如，约一半遮挡时，F02 在两次对照中至少有一次出现位置漏检，或在可比较的对照中置信度下降。
+    先写判断条件，再看实验结果。把“增加”“降低”和“无变化”都写成可以记录的选项。
+  \item 固定机位、照明和水果摆位。可在桌面贴胶带标记支架与盘沿，给遮挡片的放置方向画一个记号。
+    确认纸卡只挡住所选目标，先计划同一侧约四分之一遮挡，再计划约一半遮挡。
+    遮挡比例按画面中可见面积粗估，记录估计依据。
+  \item 选择\juniorChapterUI{苹果与橙子}，把置信度阈值设为 0.50，或采用全班事先约定的阈值。
+    在表上写下阈值和模型名称。实验中每对照片统一使用这些设置。
+  \item 用同一机位先拍基准图，再把遮挡片放在计划位置拍遮挡图。下面三个文件名分别对应三个条件。
+    \par\noindent
+    \texttt{G01-base.jpg}、\texttt{G01-quarter.jpg} 和 \texttt{G01-half.jpg}。
+    同一组内尽量让光线稳定，记录意外发生的机位或摆位变化。
+\end{enumerate}
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{遮挡预测与复测计划}\label{tab:junior-plan}
+  \begin{tabularx}{\linewidth}{@{}p{0.27\linewidth}>{\raggedright\arraybackslash}X@{}}
+    \juniorChapterTopRule
+    记录项 & 本组填写 \\
+    \juniorChapterMidRule
+    预测、目标编号和判断条件 & \juniorChapterBlankRow \\
+    保持相同的条件 & \juniorChapterBlankRow \\
+    照片组号与遮挡侧 & \juniorChapterBlankRow \\
+    比较结果（漏检数和置信度） & \juniorChapterBlankRow \\
+    下一次想怎样检验 & \juniorChapterBlankRow \\
+    \juniorChapterBottomRule
+  \end{tabularx}
+\end{table}
+
+\subsubsection{步骤二　多做几个配对（15 分钟）}
+
+\begin{enumerate}
+  \item 从基准图开始。打开照片后，按活动 1 的约定标注可辨认的目标。
+    选好跟踪水果的编号，例如 F02。保存原图与 JSON。
+    如果采用平台样图，进入该图后可载入参考标注，先确认跟踪编号。
+  \item 点击\juniorChapterUI{成对实验台}。当前照片的标注可从标注台带入，也可以点\juniorChapterUI{导入标注}。
+    设置固定的置信度阈值和核对范围，点击\juniorChapterUI{运行检测}，检查基准图中跟踪目标的配对结果。
+  \item 在右侧\juniorChapterUI{记录一张对照照片}填写照片组号（例如 G01）和目标编号（例如 F02）。
+    选择\juniorChapterUI{无遮挡基准}，需要时在说明栏记下机位或光线信息，点击\juniorChapterUI{保存这一条}。
+    在下面的\juniorChapterUI{按组比较}确认基准行已经出现。
+  \item 打开同组约四分之一遮挡的照片，进入\juniorChapterUI{标注台}，框住各个水果的可见部分。
+    给跟踪水果沿用基准图的目标编号，避免把另一只同类水果误当成跟踪对象。
+    同一水果移到视线难以辨认的位置时，要写明原因。若它完全不可见，记录遮挡条件并从计分人工框中排除该目标。
+  \item 回到\juniorChapterUI{成对实验台}运行检测。填写相同的组号和跟踪编号，把条件换成\juniorChapterUI{约四分之一遮挡}。
+    在说明栏填写遮挡方向或实验异常，点击\juniorChapterUI{保存这一条}。如有完全不可见的情况，勾选相应项目并填写说明。
+  \item 用同样方法记录约一半遮挡的照片。图\ref{fig:junior-pairs}展示了遮挡图和提交记录的位置。
+    再换一个跟踪水果，使用新的组号拍第二组对照。每组都包含基准图与遮挡图，组内只有遮挡程度改变。
+    使用平台样图时，可按 F02、F05 的顺序完成两组。
+\end{enumerate}
+
+\noindent\textbf{保存各条件时的检查}\quad
+两位组员各读一次当前照片名、照片组号、目标编号和条件，确认四项互相对应再点保存。
+换目标、阈值或核对范围时使用新的组号。保留同一组号时，每个条件只提交一张图。
+如果把照片误放进一个条件，重新打开正确的照片，以同一组号和条件再保存一次即可更新记录。
+
+\juniorChapterPairShot{06-pair-photo.png}{06-pair-entry.png}
+  {在成对实验台左侧复核遮挡图，在右侧按组号、目标编号和拍摄条件保存记录。}{fig:junior-pairs}
+
+\subsubsection{步骤三　从表中找证据（12 分钟）}
+
+\begin{enumerate}
+  \item 在\juniorChapterUI{按组比较}找同一个组号的各行，检查基准图、遮挡图及跟踪对象是否对应。
+    对每个遮挡条件，记录整图位置漏检数的变化，并指出漏掉的是跟踪目标还是另一个水果。
+    看到“完全不可见”时单独说明，因为它改变了该图的计分目标数。
+  \item 与同伴分别计算本组的置信度差。若同一目标在两张图都正确配对，用遮挡图分数减去基准图分数。
+    如有多张可比遮挡图，先看各条件的差值，再检查平台汇总的平均变化。两种遮挡程度的结果分别保留。
+    表中的“正确配对的平均置信度”只汇总遮挡图中仍正确配对的目标分数。
+  \item 在全组汇总时，按相同遮挡程度对比不同组号。
+    可以写“约一半遮挡的两次比较中，跟踪目标有一次位置漏检。另一次仍正确配对，置信度变化为……”。
+    这是一种写法，请把次数和分数换成本组实测值。图\ref{fig:junior-summary}给出了从平台表格读数的位置。
+  \item 点击\juniorChapterUI{导出对照 CSV}，保存原图、各图标注和能说明预测的一组证据。
+    至少保留一个带照片编号的结果，包括与预测不一致的情况。若几次结果相同，如实报告观察到的一致性。
+  \item 写一段四句以内的结论。先交代比较条件，再给出带编号的观察证据，说明它对预测的支持程度，最后写出下一轮准备调整的遮挡比例或方向。
+    例如，可在别的苹果上重复约一半遮挡。固定其他条件，并预先决定继续用哪一个阈值。
+\end{enumerate}
+
+\juniorChapterShot{07-pair-results.png}{按组对齐基准图与遮挡图。汇总表同时给出跟踪目标漏检次数、置信度可比较次数和平均变化。}{fig:junior-summary}
+
+\paragraph{本课成果}
+提交两组以上的成对记录，以及一项带照片和目标编号的证据。
+写清结论适用于哪些照片、目标、模型和阈值，并注明哪些对照缺少可比较的置信度。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{0.17\linewidth}>{\raggedright\arraybackslash}X@{}}
+  \juniorChapterTopRule
+  自查项目 & 同伴应能从本组记录中找到的信息 \\
+  \juniorChapterMidRule
+  可以重做 & 每组基准图与遮挡图的文件名、摆位、照明、遮挡侧与大致比例 \\
+  可以核查 & 同一跟踪目标的编号、两张图上的配对判定、计分口径与固定阈值 \\
+  可以解释 & 哪些结果支持预测、哪些结果需要保留疑问，以及可比较置信度的次数 \\
+  \juniorChapterBottomRule
+\end{tabularx}
+\end{center}
+
+\begin{samepage}
+\subsection{反思与讨论}
+\begin{enumerate}
+  \item 一张遮挡照片漏掉了一个橙子。如何拍摄一张可以与它对照的照片？哪几项设置应写给另一组同学？
+  \item 做了两次比较。一次漏检，另一次仍正确配对，但置信度下降。你怎样把这两次结果都写进结论？
+  \item 要研究光照或背景，先选其中一个条件。写下基准条件、改变的条件和测量指标，和同伴交换检查。
+  \item 可以把果盘换成书架上的书或桌上的剪刀。先确认模型支持所选类别，把\juniorChapterUI{核对范围}切换到\juniorChapterUI{模型支持的全部类别}，再商定同一计分口径。
+    把失败样例的原图、人工标注、模型输出编号和复测条件整理到班级错例测试集中。
+  \item 在交通、医疗图像辅助分析和生产线质检中，漏检与误检可能有什么不同后果？
+    任选一个情境，说说你需要哪些测试证据来决定阈值。框画得贴合时，我们能知道模型用了哪些线索吗？
+\end{enumerate}
+\end{samepage}
