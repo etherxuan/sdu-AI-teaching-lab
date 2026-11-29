@@ -1,6 +1,6 @@
 import { audit, iou, readAnnotation, suppress } from './detection-core.mjs';
 import { classNames, classify, detect, inScope } from './fruit-model.mjs';
-import { getSample, sampleCondition, sampleReferences } from './junior-samples.mjs';
+import { classroomSamples, getSample, maskColor, maskFor, paintMask, sampleCondition, sampleReferences } from './junior-samples.mjs';
 
 const $ = id => document.getElementById(id);
 const pages = ['annotate', 'audit', 'pairs'];
@@ -10,7 +10,7 @@ const photos = new Map();
 const auditLog = new Map();
 const pairLog = new Map();
 const state = { page: 'annotate', photo: null, selected: '', comparison: null, mode: '', drag: null,
-  exercise: null, busy: false, preview: false, classification: null, focus: '' };
+  exercise: null, busy: false, preview: false, classification: null, focus: '', guidedPair: null };
 
 const threshold = () => Number($('threshold').value);
 const refs = () => state.exercise ?? state.photo?.refs ?? [];
@@ -20,6 +20,28 @@ const score = value => value == null ? '—' : value.toFixed(3);
 const level = value => value.toFixed(2);
 const text = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
 const option = (label, value) => new Option(label, value);
+const sampleButtons = new Map();
+const categoryButtons = document.querySelectorAll('[data-label]');
+
+for (const [id, sample] of Object.entries(classroomSamples)) {
+  const button = text('button', '');
+  button.type = 'button';
+  const image = new Image();
+  image.src = `assets/junior/${sample.file}`;
+  image.alt = '';
+  button.append(image, text('span', sample.name));
+  button.onclick = () => chooseSample(id);
+  sampleButtons.set(id, button);
+  $('sampleGallery').append(button);
+}
+
+for (const button of categoryButtons) {
+  button.onclick = () => {
+    $('category').value = button.dataset.label;
+    if (state.preview) state.preview = false;
+    render();
+  };
+}
 
 for (const name of classNames) {
   $('category').add(option(name, name));
@@ -73,14 +95,17 @@ async function openPhoto(blob, name, sample = '') {
     state.preview = false;
     state.focus = '';
     state.mode = '';
+    state.drag = null;
+    state.guidedPair = null;
+    $('referenceMode').value = 'preset';
     $('sample').value = sample || 'local';
-    $('photoName').textContent = `${name} · ${photo.width} × ${photo.height}`;
+    $('photoName').textContent = name.replace(/\.[^.]+$/, '');
     $('auditCondition').value = photo.condition;
     refreshEditor();
     notice();
   } catch (error) {
     URL.revokeObjectURL(url);
-    $('sample').value = state.photo?.sample || (state.photo ? 'local' : 'base');
+    $('sample').value = state.photo?.sample || (state.photo ? 'local' : 'three');
     throw new Error(location.protocol === 'file:' ? '请用 HTTPS 或 localhost 打开平台，再选择图片。' : `无法打开照片。${error.message}`);
   }
 }
@@ -113,15 +138,21 @@ function selectPage() {
     if (link.dataset.page === next) link.setAttribute('aria-current', 'step');
     else link.removeAttribute('aria-current');
   });
-  document.querySelectorAll('[data-section]').forEach(section => {
-    section.hidden = !section.dataset.section.split(' ').includes(next);
-  });
+  updateVisibility();
   render();
+}
+
+function updateVisibility() {
+  for (const section of document.querySelectorAll('[data-section], [data-pair-detail]')) {
+    const inPage = !section.dataset.section || section.dataset.section.split(' ').includes(state.page);
+    const showDetails = !section.hasAttribute('data-pair-detail') || state.page !== 'pairs' || $('pairTeacher').checked;
+    section.hidden = !inPage || !showDetails;
+  }
 }
 
 function refreshEditor() {
   const list = $('selectedBox');
-  list.replaceChildren(option('请选择人工框', ''), ...refs().map(box => option(`${box.id} · ${box.label}`, box.id)));
+  list.replaceChildren(option('请选择人工框', ''), ...refs().map(box => option(`${box.label} ${Number(box.id.slice(1)) || box.id}`, box.id)));
   list.value = state.selected;
   const box = selected();
   $('boxEditor').hidden = !box;
@@ -184,8 +215,15 @@ function result() {
   if (!state.photo?.predictions) return null;
   const scope = $('scope').value;
   const boxes = suppress(state.photo.predictions.filter(box => inScope(box, scope)), threshold());
-  const reference = state.photo.refs?.filter(box => inScope(box, scope));
-  return { ...boxes, audit: reference ? audit(reference, boxes.kept) : null };
+  const references = activeReferences()?.filter(box => inScope(box, scope));
+  return { ...boxes, audit: references?.length ? audit(references, boxes.kept) : null };
+}
+
+function activeReferences() {
+  if (state.page === 'audit' && state.photo?.sample && $('referenceMode').value === 'preset') {
+    return sampleReferences(state.photo.sample);
+  }
+  return state.photo?.refs;
 }
 
 function view(result) {
@@ -194,14 +232,14 @@ function view(result) {
   $('viewTitle').textContent = state.page === 'annotate' ? '照片与画框' : '照片与检测框';
   $('showRefsWrap').hidden = state.page === 'annotate';
   $('comparisonControls').hidden = state.page !== 'annotate';
-  $('viewHelp').textContent = drawing ? '拖动绘制新框。开启对照或重画后，下一次拖动用于所选操作。'
-    : '框上标出编号与结果。下方逐框证据列出置信度与配对对象。';
+  $('viewHelp').textContent = drawing ? '画框后松开鼠标。画错了就删除选中的框，再画一次。'
+    : '绿框表示找对了。红色虚线提示漏掉的位置，橙框提示叫错名字或框到了别处。';
   $('compareBox').setAttribute('aria-pressed', state.mode === 'compare');
   $('redraw').setAttribute('aria-pressed', state.mode === 'redraw');
   $('overlap').textContent = selected() && state.comparison ? `交并比 ${iou(selected(), state.comparison).toFixed(3)}` : '';
   const nodes = [];
   if (drawing) {
-    for (const box of refs()) nodes.push(overlay(box, box.ignore ? 'ignored' : 'reference', `${box.id} ${box.label}`, box.id === state.selected));
+    for (const box of refs()) nodes.push(overlay(box, box.ignore ? 'ignored' : 'reference', box.label, box.id === state.selected));
     if (state.comparison) nodes.push(overlay(state.comparison, 'draw', '对照框'));
     if (state.drag) nodes.push(overlay(rectangle(state.drag.start, state.drag.end), 'draw', ''));
   } else if (state.page === 'annotate' && result) {
@@ -216,18 +254,19 @@ function view(result) {
         for (const box of result.audit[item]) marked.set(box.id, item);
       }
     }
-    if ($('showRefs').checked) {
-      const missed = new Set(result?.audit?.missed.map(box => box.id));
-      for (const box of refs().filter(box => inScope(box, $('scope').value))) {
-        const type = box.ignore ? 'ignored' : missed.has(box.id) ? 'missed' : 'reference';
-        nodes.push(overlay(box, type, `${box.id}${type === 'missed' ? ' 漏检' : ''}`, state.focus === box.id));
-      }
+    const missed = new Set(result?.audit?.missed.map(box => box.id));
+    for (const box of (activeReferences() ?? []).filter(box => inScope(box, $('scope').value))) {
+      if (!$('showRefs').checked && !missed.has(box.id) && state.focus !== box.id) continue;
+      const type = box.ignore ? 'ignored' : missed.has(box.id) ? 'missed' : 'reference';
+      nodes.push(overlay(box, type, `${box.label}${type === 'missed' ? ' · 漏掉' : ' · 参考'}`, state.focus === box.id));
     }
     if ($('showCandidates').checked) {
       for (const box of result?.removed ?? []) nodes.push(overlay(box, 'candidate', state.focus === box.id ? `${box.id} ${score(box.score)}` : '', state.focus === box.id));
     }
     for (const box of result?.kept ?? []) {
-      nodes.push(overlay(box, marked.get(box.id) ?? 'correct', `${box.id} ${box.label} ${score(box.score)}`, state.focus === box.id));
+      const type = marked.get(box.id) ?? 'draw';
+      const label = $('auditTools').open ? `${box.id} ${box.label} ${score(box.score)}` : box.label;
+      nodes.push(overlay(box, type, label, state.focus === box.id));
     }
   }
   $('overlays').replaceChildren(...nodes);
@@ -240,6 +279,12 @@ function syncButtons() {
   $('compareBox').disabled = !ready || !selected();
   $('clearComparison').disabled = !state.comparison;
   $('openPhoto').disabled = $('sample').disabled = state.busy;
+  $('pairTarget').disabled = $('runPair').disabled = !ready || !classroomSamples[state.photo.sample];
+  for (const [id, button] of sampleButtons) {
+    button.disabled = state.busy;
+    button.setAttribute('aria-pressed', id === state.photo?.sample);
+  }
+  for (const button of categoryButtons) button.setAttribute('aria-pressed', button.dataset.label === $('category').value);
   $('sixExercise').disabled = !ready || state.photo.sample !== 'base';
   $('sixExercise').textContent = state.exercise ? '退出六框练习' : '六框练习';
   document.querySelectorAll('[data-import]').forEach(button => { button.disabled = !ready || !!state.exercise; });
@@ -272,12 +317,31 @@ function summary(result) {
     ['位置漏检', current.missed.length], ['重复框', current.duplicate.length], ['背景／位置误检', current.background.length],
     ['错分类', current.wrong.length], ['召回率', percent(current.recall)], ['精确率', percent(current.precision)],
   ] : [];
-  $('auditSummary').replaceChildren(...metrics.map(([label, value]) => {
+  const chips = values => values.map(([label, value]) => {
     const item = text('div', '');
     item.className = 'lab-metric';
     item.append(text('strong', value), label);
     return item;
+  });
+  $('auditSummary').replaceChildren(...chips(metrics));
+  const totalLabel = state.photo?.sample && $('referenceMode').value === 'preset' ? '实际水果' : '参考框';
+  $('studentAuditMetrics').replaceChildren(...chips(current ? [
+    [totalLabel, current.total], ['找对了', current.correct.length], ['没找对', current.total - current.correct.length],
+  ] : []));
+  $('studentAuditHint').textContent = current ? '点下面的提示，在照片上看它的位置。'
+    : result ? `画面有 ${result.kept.length} 个检测框。自己的照片可以在活动 1 画完框后再来核对。` : '';
+  const issues = current ? [
+    ...current.missed.map(box => [box.id, `漏掉了${box.position ? `${box.position}的` : '一个'}${box.label}`]),
+    ...current.wrong.map(({ box, target }) => [box.id, `把${target.position ? `${target.position}的` : '一个'}${target.label}叫成了${box.label}`]),
+    ...current.duplicate.map(({ box }) => [box.id, '给同一个水果多画了框']),
+    ...current.background.map(box => [box.id, '有一个框没对准水果']),
+  ] : [];
+  $('studentAuditIssues').replaceChildren(...issues.map(([id, name]) => {
+    const item = text('li', '');
+    item.append(focusButton(id, name));
+    return item;
   }));
+  if (current && !issues.length) $('studentAuditHint').textContent = '这张图都找对了。换一张样图看看。';
   $('thresholdValue').textContent = level(threshold());
   $('detectStatus').textContent = current
     ? `同类优先、一对一配对，交并比至少 0.50。模型输出 ${result.kept.length} 框，${current.ignored.length} 框不计分。`
@@ -285,14 +349,85 @@ function summary(result) {
       : '配对采用同类优先、一对一，交并比至少为 0.50。';
 }
 
+function renderGuidedPair() {
+  const sample = state.photo?.sample;
+  const available = !!classroomSamples[sample];
+  $('pairEmpty').hidden = available;
+  $('guidedPairPhotos').hidden = !available;
+  $('pairTakeaway').hidden = !available || !state.guidedPair;
+  if (!available) return;
+
+  const targets = sampleReferences(sample);
+  const selector = $('pairTarget');
+  if (selector.dataset.sample !== sample) {
+    selector.replaceChildren(...targets.map(box => option(`${box.position}的${box.label}`, box.id)));
+    selector.value = targets.find(box => box.label === '橙子').id;
+    selector.dataset.sample = sample;
+  }
+  const target = targets.find(box => box.id === selector.value);
+  const mask = maskFor(target);
+  const visible = { ...target, y: target.y + target.h / 2, h: target.h / 2 };
+  const pair = state.guidedPair;
+  const before = $('pairBefore');
+  const after = $('pairAfter');
+  if (before.getAttribute('src') !== state.photo.url) {
+    before.src = state.photo.url;
+    after.src = state.photo.url;
+  }
+  const card = overlay(mask, 'mask', '');
+  card.style.backgroundColor = maskColor;
+  $('pairBeforeBoxes').replaceChildren(pairBox(pair?.before, target, '观察对象'));
+  $('pairAfterBoxes').replaceChildren(card, pairBox(pair?.after, visible, '可见部分'));
+  $('pairBeforeResult').textContent = pair?.before.label ?? '';
+  $('pairAfterResult').textContent = pair?.after.label ?? '';
+  if (pair) $('pairTakeaway').textContent = `你观察的是${target.position}的${target.label}。原图${pair.before.label}，遮挡后${pair.after.label}。`;
+}
+
+function pairBox(outcome, target, caption) {
+  return outcome?.box ? overlay(outcome.box, outcome.type, outcome.box.label) : overlay(target, 'reference', caption);
+}
+
+function pairOutcome(references, candidates, targetId) {
+  const predictions = suppress(candidates.filter(box => inScope(box, 'fruit')), 0.5).kept;
+  const report = audit(references, predictions);
+  const correct = report.correct.find(pair => pair.target.id === targetId);
+  if (correct) return { label: '找对了', type: 'correct', box: correct.box };
+  const wrong = report.wrong.find(pair => pair.target.id === targetId);
+  if (wrong) return { label: '叫错名字了', type: 'wrong', box: wrong.box };
+  return { label: '没框到', type: 'missed' };
+}
+
+async function detectCurrentPhoto() {
+  if (!state.photo.predictions) {
+    await $('photo').decode();
+    state.photo.predictions = state.photo.data.predictions = await detect($('photo'));
+  }
+  return state.photo.predictions;
+}
+
+async function runGuidedPair() {
+  const references = sampleReferences(state.photo.sample);
+  const target = references.find(box => box.id === $('pairTarget').value);
+  const mask = maskFor(target);
+  const before = await detectCurrentPhoto();
+  const after = await detect(paintMask($('photo'), mask));
+  const visible = { ...target, y: target.y + target.h / 2, h: target.h / 2 };
+  const afterReferences = references.map(box => box.id === target.id ? visible : box);
+  state.guidedPair = {
+    before: pairOutcome(references, before, target.id),
+    after: pairOutcome(afterReferences, after, target.id),
+  };
+  notice();
+}
+
 function render() {
   const counts = new Map();
   for (const box of refs()) {
     if (!box.ignore) counts.set(box.label, (counts.get(box.label) ?? 0) + 1);
   }
-  const total = Array.from(counts.values()).reduce((sum, value) => sum + value, 0);
   const sampleCount = state.exercise ? `实物 ${sampleReferences('base').length} 个 · ` : '';
-  $('labelCounts').textContent = `${sampleCount}人工框 ${refs().length} 个 · 计入统计 ${total} 个${Array.from(counts, ([name, count]) => ` · ${name} ${count} 个`).join('')}`;
+  $('labelCounts').textContent = `${sampleCount}已画 ${refs().length} 个框${Array.from(counts, ([name, count]) => ` · ${name} ${count} 个`).join('')}`;
+  $('simpleEdit').hidden = !refs().length;
   $('exerciseNote').hidden = !state.exercise;
   const current = result();
   view(state.preview && state.page === 'annotate'
@@ -303,6 +438,7 @@ function render() {
     summary(current);
     renderEvidence(current);
   }
+  if (state.page === 'pairs') renderGuidedPair();
   syncButtons();
 }
 
@@ -320,11 +456,10 @@ function table(container, heads, rows, empty) {
   node.replaceChildren(element);
 }
 
-function focusButton(id) {
-  const button = text('button', id);
+function focusButton(id, label = id) {
+  const button = text('button', label);
   button.type = 'button';
   button.onclick = () => {
-    if (refs().some(box => box.id === id)) $('showRefs').checked = true;
     state.focus = id;
     view(result());
     $('photoPanel').scrollIntoView({ block: 'nearest' });
@@ -427,13 +562,11 @@ function loadRefs() {
 }
 
 async function runDetection(preview) {
-  if (!state.photo.predictions) {
-    state.photo.predictions = state.photo.data.predictions = await detect($('photo'));
-  }
+  await detectCurrentPhoto();
   state.preview = preview;
   state.mode = '';
   state.focus = '';
-  notice('检测完成。阈值调整会使用这张照片的同一批候选框。');
+  notice('检测完成。');
 }
 
 $('stage').addEventListener('pointerdown', event => {
@@ -443,16 +576,18 @@ $('stage').addEventListener('pointerdown', event => {
   $('stage').setPointerCapture(event.pointerId);
   view(result());
 });
-$('stage').addEventListener('pointermove', event => {
+window.addEventListener('pointermove', event => {
   if (state.drag?.pointer !== event.pointerId) return;
   state.drag.end = position(event);
   view(result());
 });
-$('stage').addEventListener('pointercancel', () => { state.drag = null; render(); });
-$('stage').addEventListener('lostpointercapture', () => {
+window.addEventListener('pointercancel', event => {
+  if (state.drag?.pointer === event.pointerId) { state.drag = null; render(); }
+});
+window.addEventListener('blur', () => {
   if (state.drag) { state.drag = null; render(); }
 });
-$('stage').addEventListener('pointerup', event => {
+window.addEventListener('pointerup', event => {
   if (state.drag?.pointer !== event.pointerId) return;
   const box = rectangle(state.drag.start, position(event));
   state.drag = null;
@@ -465,13 +600,14 @@ $('stage').addEventListener('pointerup', event => {
   else addBox({ ...box, label: $('category').value, ignore: false, note: '' });
 });
 
-$('sample').onchange = () => {
-  const id = $('sample').value;
+function chooseSample(id) {
   task(async () => {
     const { blob, name } = await getSample(id);
     await openPhoto(blob, name, id);
   }, '正在打开课堂样图…');
-};
+}
+
+$('sample').onchange = () => chooseSample($('sample').value);
 $('openPhoto').onclick = () => $('photoFile').click();
 $('photoFile').onchange = () => {
   const file = $('photoFile').files[0];
@@ -525,7 +661,9 @@ $('annotationFile').onchange = () => {
   task(async () => {
     const data = JSON.parse(await file.text());
     if (data.exercise) throw new Error('这是六框练习文件。请导入正式共识标注。');
-    setReferences(readAnnotation(data, state.photo));
+    const imported = readAnnotation(data, state.photo);
+    $('referenceMode').value = 'manual';
+    setReferences(imported);
     notice('已导入人工标注。');
   }, '正在导入标注…');
 };
@@ -535,7 +673,11 @@ $('classify').onclick = () => task(async () => {
 }, '正在运行整图分类…');
 $('previewDetect').onclick = () => task(() => runDetection(true), '正在加载或运行检测模型…');
 $('runDetect').onclick = () => task(() => runDetection(false), '正在加载或运行检测模型…');
-for (const id of ['scope', 'threshold', 'showCandidates', 'showRefs']) $(id).oninput = render;
+$('runPair').onclick = () => task(runGuidedPair, '正在检测两张图，请稍等…');
+$('pairTarget').onchange = () => { state.guidedPair = null; render(); };
+$('pairTeacher').oninput = () => { updateVisibility(); render(); };
+$('auditTools').ontoggle = render;
+for (const id of ['scope', 'threshold', 'showCandidates', 'showRefs', 'referenceMode', 'category']) $(id).oninput = render;
 document.querySelectorAll('[data-threshold]').forEach(button => {
   button.onclick = () => { $('threshold').value = button.dataset.threshold; render(); };
 });
@@ -550,7 +692,7 @@ $('auditCondition').oninput = () => {
 };
 $('auditCSV').onclick = () => csv(auditHeaders, [...auditLog.values()], '果盘-检测核对.csv');
 $('exportEvidence').onclick = () => json({ photo: metadata(state.photo), model: 'SSDLite MobileNetV2 COCO', scope: $('scope').value,
-  threshold: threshold(), nmsIoU: 0.5, candidates: state.photo.predictions, references: state.photo.refs, result: result() }, `${fileStem()}-检测证据.json`);
+  threshold: threshold(), nmsIoU: 0.5, candidates: state.photo.predictions, references: activeReferences(), result: result() }, `${fileStem()}-检测证据.json`);
 $('pairForm').onsubmit = event => {
   event.preventDefault();
   const current = result()?.audit;
@@ -602,4 +744,4 @@ $('pairCSV').onclick = () => {
 window.addEventListener('hashchange', selectPage);
 renderLogs();
 selectPage();
-$('sample').onchange();
+chooseSample('three');

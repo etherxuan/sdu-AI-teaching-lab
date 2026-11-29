@@ -1,0 +1,35 @@
+:root { color-scheme: light; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color: #21322b; background: #f6f5ef; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.site-wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+.site-header { background: #fdfcf8; border-bottom: 1px solid #e6e6dc; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; }
+.site-brand { display: inline-flex; gap: 10px; align-items: center; font-size: 20px; font-weight: 800; text-decoration: none; color: inherit; }
+.site-brand img { display: block; }
+.site-subject { color: #53645a; font-size: 14px; }
+.home-content { padding-block: clamp(35px, 7vw, 85px) 30px; }
+.home-content h1 { margin: 0 0 27px; font-size: clamp(28px, 5vw, 52px); font-weight: 800; line-height: 1.2; }
+.tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 3.3vw, 36px); }
+.track { min-width: 0; overflow: hidden; border: 1px solid var(--track-line); border-radius: 23px; background: #fffefa; box-shadow: 0 8px 22px #263a2d0d; }
+.track-primary { --track-tint: #f5e9d6; --track-line: #e8d7bc; --track-accent: #78481d; }
+.track-junior { --track-tint: #e0ede4; --track-line: #cedfd3; --track-accent: #225b49; }
+.track-head { min-height: 141px; display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 19px 22px; background: var(--track-tint); }
+.track-head h2 { margin: 0; color: var(--track-accent); font-size: clamp(28px, 4vw, 40px); line-height: 1.15; }
+.track-head p { margin: 7px 0 0; font-size: 14px; color: #44544a; }
+.track-head img { display: block; width: min(40%, 150px); height: 102px; object-fit: cover; border-radius: 13px; }
+.lesson-list { display: grid; gap: 1px; margin: 0; padding: 9px 14px 14px; list-style: none; }
+.lesson-list li + li { border-top: 1px solid #ecece4; }
+.lesson-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 81px; padding: 11px 10px; color: inherit; text-decoration: none; border-radius: 9px; }
+.lesson-list a:hover { background: var(--track-tint); }
+.lesson-list strong { display: block; font-size: clamp(15px, 2vw, 19px); line-height: 1.35; }
+.lesson-list small { display: block; margin-top: 4px; color: #53645a; font-size: 13px; line-height: 1.5; }
+.arrow { display: grid; flex: 0 0 33px; height: 33px; place-items: center; border-radius: 50%; color: var(--track-accent); background: var(--track-tint); font-size: 20px; }
+a:focus-visible { outline: 3px solid #885620; outline-offset: -2px; }
+.home-note { margin: 20px 0 0; color: #53645a; font-size: 13px; }
+@media (max-width: 665px) {
+  .site-wrap { width: calc(100% - 28px); }
+  .tracks { grid-template-columns: 1fr; }
+  .track-head { min-height: 113px; }
+  .track-head img { height: 79px; }
+  .header-inner { min-height: 60px; }
+}

@@ -1,88 +1,46 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI 的眼睛 · 选一个开始</title>
-<meta name="description" content="探索像素、训练图像分类模型，或完成初中果盘目标检测活动。">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=20261110g">
-<link rel="stylesheet" href="css/extra.css?v=20261110g">
-<link rel="stylesheet" href="css/junior.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="小学和初中计算机视觉实践。观察像素、训练分类模型，或用果盘照片探索目标检测。">
+  <title>视觉实验室 · 计算机视觉实践</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/lesson-home.css">
 </head>
-<body class="home">
-
-<div class="space" aria-hidden="true"></div>
-
-<header class="hud-top">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 48 48" fill="none">
-        <path d="M4 24c5.5-9 12.5-13.5 20-13.5S34.5 15 40 24c-5.5 9-12.5 13.5-20 13.5S9.5 33 4 24Z" stroke="currentColor" stroke-width="2.4"/>
-        <circle cx="20" cy="24" r="6" fill="currentColor" opacity=".85"/>
-        <circle cx="28.5" cy="19.5" r="2" fill="#fff"/>
-      </svg>
-    </span>
-    <div class="brand-text">
-      <p class="sys-code">第三单元 · 视觉</p>
-      <h1>AI 的眼睛</h1>
+<body>
+  <header class="site-header">
+    <div class="site-wrap header-inner">
+      <a class="site-brand" href="index.html"><img src="favicon.svg" alt="" width="36" height="36"> 视觉实验室</a>
+      <span class="site-subject">计算机视觉实践</span>
     </div>
-  </div>
-  <div class="hud-right">
-    <span class="chip"><i class="live"></i>不用注册</span>
-    <span class="chip">照片不出设备</span>
-  </div>
-</header>
-
-<main class="home-main">
-  <p class="home-lead"><b>小学高年级实践</b> · 观察像素与训练分类模型</p>
-
-  <div class="home-cards">
-    <a class="choice" href="pixel.html">
-      <span class="choice-num">选择 1</span>
-      <span class="choice-icon" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none">
-          <circle cx="27" cy="27" r="15" stroke="currentColor" stroke-width="3.2"/>
-          <path d="M38 38l11 11" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/>
-          <path d="M20 23h14M20 29h9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-        </svg>
-      </span>
-      <h2>像素放大镜</h2>
-      <p>把照片放到最大，看到一格一格的小方块；鼠标指到哪儿，就告诉你那个格子的红绿蓝数值。</p>
-      <span class="choice-go">打开放大镜 →</span>
-    </a>
-
-    <a class="choice" href="train.html">
-      <span class="choice-num">选择 2</span>
-      <span class="choice-icon" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none">
-          <path d="M32 10c-9 0-15 6.6-15 15v4l-5 7h40l-5-7v-4c0-8.4-6-15-15-15Z" stroke="currentColor" stroke-width="3"/>
-          <circle cx="32" cy="30" r="5.5" stroke="currentColor" stroke-width="2.6"/>
-          <path d="M24 43c2.6 4 13.4 4 16 0M27 51h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-        </svg>
-      </span>
-      <h2>训练一个模型</h2>
-      <p>建两个类别、放进照片、点一下训练，再用新照片考考它：认得对，还是会被背景骗到？</p>
-      <span class="choice-go">打开训练页面 →</span>
-    </a>
-  </div>
-
-  <section class="junior-home" aria-labelledby="junior-title">
-    <h2 id="junior-title">初中实践 · 果盘目标检测</h2>
-    <p>给每个水果标出位置，核对检测框，再比较遮挡前后的变化。</p>
-    <div class="junior-home-links">
-      <a href="detect.html#annotate">活动 1 · 标注台</a>
-      <a href="detect.html#audit">活动 2 · 检测核对器</a>
-      <a href="detect.html#pairs">活动 3 · 成对实验台</a>
+  </header>
+  <main class="site-wrap home-content">
+    <h1>选择学段，开始实验</h1>
+    <div class="tracks">
+      <section class="track track-primary" aria-labelledby="primary-title">
+        <header class="track-head">
+          <div><h2 id="primary-title">小学</h2><p>观察像素与训练模型</p></div>
+          <img src="assets/samples/leaf-maple.jpg" alt="" width="150" height="105">
+        </header>
+        <ul class="lesson-list">
+          <li><a href="pixel.html"><span><strong>像素放大镜</strong><small>放大照片，看看每个像素的颜色。</small></span><span class="arrow" aria-hidden="true">→</span></a></li>
+          <li><a href="train.html"><span><strong>训练一个模型</strong><small>用照片教会模型区分不同类别。</small></span><span class="arrow" aria-hidden="true">→</span></a></li>
+        </ul>
+      </section>
+      <section class="track track-junior" aria-labelledby="junior-title">
+        <header class="track-head">
+          <div><h2 id="junior-title">初中</h2><p>果盘目标检测</p></div>
+          <img src="assets/junior/fruit-three.jpg" alt="" width="150" height="105">
+        </header>
+        <ol class="lesson-list">
+          <li><a href="detect.html#annotate"><span><strong>活动 1 · 给水果画框</strong><small>用一个框标出一只水果的位置和名称。</small></span><span class="arrow" aria-hidden="true">→</span></a></li>
+          <li><a href="detect.html#audit"><span><strong>活动 2 · 核对识别结果</strong><small>检查画框的位置和水果名称。</small></span><span class="arrow" aria-hidden="true">→</span></a></li>
+          <li><a href="detect.html#pairs"><span><strong>活动 3 · 遮住一部分再试</strong><small>并排比较遮挡前后的两张图。</small></span><span class="arrow" aria-hidden="true">→</span></a></li>
+        </ol>
+      </section>
     </div>
-  </section>
-  <p class="home-note">实验在浏览器里运行，不用登录，照片不会上传。</p>
-</main>
-
-<footer class="hud-bottom">
-  <span><i class="live"></i>第三单元 · AI 的眼睛</span>
-  <span>建议用 Chrome 或 Edge，电脑、平板都能打开</span>
-</footer>
-
+    <p class="home-note">实验在浏览器中运行，无需登录。用户照片只在当前设备处理。</p>
+  </main>
 </body>
 </html>
